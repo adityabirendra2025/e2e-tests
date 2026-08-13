@@ -171,7 +171,10 @@ export const api = {
     return (await mdGet<{ content: Subject[] }>('/subjects')).content;
   },
   async listRooms(): Promise<Room[]> {
-    return (await mdGet<{ content: Room[] }>('/rooms')).content;
+    // size=100, not the bare default page — room "delete" is a soft-delete (isActive: false),
+    // so the tenant accumulates deactivated rooms from every prior spec run, and an unpaginated
+    // fetch can silently truncate before reaching any of the still-active seeded ones.
+    return (await mdGet<{ content: Room[] }>('/rooms?size=100')).content;
   },
   async createRoom(input: { roomNumber: string; name: string; capacity: number; type: string; usageType?: string }): Promise<Room> {
     return mdSend<Room>('/rooms', 'POST', input);
@@ -356,7 +359,17 @@ export const api = {
     return studentSend<AttendanceRecord[]>('/attendance/records/bulk-upsert', 'POST', records);
   },
 
+  /**
+   * Local calendar date — not `toISOString()`, which is UTC and rolls back a day for the first
+   * few hours of the local day in any timezone ahead of UTC (e.g. IST). The backend rejects
+   * attendance writes for any date but its own "today", so this must match the same local
+   * calendar day a human (and the admin app) would call today.
+   */
   todayIso(): string {
-    return new Date().toISOString().slice(0, 10);
+    const date = new Date();
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   },
 };
